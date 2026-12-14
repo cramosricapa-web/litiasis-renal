@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Litiasis renal 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: claro y escolar, con rigor médico básico
+   IDEA: un panel de laboratorio de anatomía, como un visor médico
+   PICTURE: el sistema urinario en 3D con un cálculo que se desplaza
+   COLOUR/TYPE: azul noche, rojo renal, celeste de interfaz; Inter
+   LAYOUT: visor 3D a la izquierda y panel con pestañas a la derecha; en celular se apilan */
+:root{color-scheme:dark;--bg:#07111f;--panel:#0d1b2e;--card:#11233a;--line:#1f3a5a;--ink:#e8f1fa;--mute:#93aac2;--sky:#38bdf8;--green:#34d399;--amber:#fbbf24;--orange:#fb923c;--red:#f87171}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);min-height:100vh}
+.view{position:relative;background:radial-gradient(80% 70% at 45% 40%,#0f2440 0%,#07111f 70%);min-height:560px}
+#stage{position:absolute;inset:0}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+.title{position:absolute;left:18px;top:18px;display:flex;gap:12px;align-items:center;background:rgba(13,27,46,.85);border:1px solid var(--line);border-radius:16px;padding:12px 16px;max-width:calc(100% - 36px);z-index:3}
+.title .ic{width:44px;height:44px;border-radius:12px;background:#12345a;display:grid;place-items:center;flex:none}
+.title h1{font-size:22px;margin:0;line-height:1.1}
+.title p{margin:2px 0 0;font-size:13px;color:var(--mute)}
+.tools{position:absolute;right:18px;top:18px;display:flex;gap:8px;z-index:3}
+.tools button{background:rgba(13,27,46,.85);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-weight:600;font-size:14px;min-height:44px}
+.tools button[aria-pressed=false]{color:var(--mute)}
+#labels{position:absolute;inset:0;pointer-events:none;z-index:2}
+.lab{position:absolute;transform:translate(-50%,-50%);background:rgba(10,24,42,.92);border:1px solid #2b5277;border-radius:999px;padding:5px 12px;font-size:13px;font-weight:600;white-space:nowrap;pointer-events:auto;cursor:pointer}
+.lab::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--sky);margin-right:7px;vertical-align:1px}
+.lab.on{border-color:var(--sky);background:#0f3150}
+.status{position:absolute;left:18px;bottom:18px;right:18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;z-index:3}
+.badge{background:rgba(13,27,46,.9);border:1px solid var(--line);border-radius:14px;padding:10px 14px;display:flex;gap:12px;align-items:center;max-width:560px}
+.badge b{flex:none;font-size:13px;letter-spacing:1px;padding:5px 10px;border-radius:8px;white-space:nowrap}
+.badge span{font-size:14px}
+.hint{font-size:12px;color:var(--mute);background:rgba(13,27,46,.8);border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+</style>
+<div class="app">
+<section class="view" aria-label="Modelo 3D del sistema urinario">
+  <div id="stage"></div>
+  <div id="labels"></div>
+  <div class="title">
+    <div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></div>
+    <div><h1>Litiasis renal 3D</h1><p>Estudio y Enseñanza Santa Rosa · Sistema urinario y cálculos</p></div>
+  </div>
+  <div class="tools">
+    <button id="btnLab" aria-pressed="true">Etiquetas</button>
+    <button id="btnCen">Centrar</button>
+  </div>
+  <div class="status">
+    <div class="badge"><b id="stTag">SIN OBSTRUCCIÓN</b><span id="stTxt">El cálculo está en un cáliz renal. La orina pasa sin problema hacia la pelvis.</span></div>
+    <div class="hint">Toca las etiquetas · Arrastra para girar · Rueda o pellizco para acercar</div>
+  </div>
+</section>
+
+<style>
+.side{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;max-height:100vh;overflow:hidden}
+.tabs{display:flex;gap:6px;padding:12px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{flex:1 0 auto;background:transparent;border:0;border-radius:12px;padding:10px 14px;font-weight:600;color:var(--mute);min-height:44px;white-space:nowrap}
+.tabs button[aria-selected=true]{background:#0284c7;color:#fff}
+.pane{padding:18px;overflow-y:auto;flex:1}
+.pane[hidden]{display:none}
+.lead{color:var(--mute);font-size:14px;margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+input[type=range]{width:100%;accent-color:var(--sky);height:28px}
+.ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:2px}
+.pts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.pts button{background:#0b1a2c;border:1px solid var(--line);border-radius:12px;padding:10px 12px;text-align:left;font-size:14px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px}
+.pts button.on{border-color:var(--sky)}
+.pts button:last-child{grid-column:1/-1}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.meters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+.meter h3{margin:0;font-size:13px;color:var(--mute);font-weight:600}
+.meter .v{font-size:24px;font-weight:800;margin:4px 0 8px;white-space:nowrap}
+.bar{height:7px;border-radius:9px;background:#1d3350;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:9px;transition:width .3s}
+.meter p{font-size:12px;color:var(--mute);margin:8px 0 0}
+.info h3{margin:0 0 6px;font-size:16px;color:var(--sky)}
+.info p{margin:0;font-size:15px}
+.info .tip{margin-top:10px;font-size:13px;color:var(--mute)}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}.view{min-height:520px}.side{max-height:none;border-left:0;border-top:1px solid var(--line)}.tools{top:96px;bottom:auto}.title h1{font-size:19px}}
+@media(max-width:480px){.meters,.pts{grid-template-columns:minmax(0,1fr)}.hint{display:none}.badge span{display:none}.badge{padding:8px}.title p{display:none}.lab{font-size:11px;padding:3px 8px}}
+</style>
+<aside class="side">
+  <div class="tabs" role="tablist" id="tabsEl">
+    <button role="tab" aria-selected="true" data-t="how">Cómo funciona</button>
+    <button role="tab" aria-selected="false" data-t="sim">Simulador</button>
+    <button role="tab" aria-selected="false" data-t="tip">Tipos de cálculo</button>
+    <button role="tab" aria-selected="false" data-t="ana">Anatomía</button>
+    <button role="tab" aria-selected="false" data-t="pre">Prevención</button>
+  </div>
+
+  <div class="pane" id="p-how">
+    <p class="lead">Mira cómo trabaja el sistema urinario paso a paso, hasta llegar a la formación de un cálculo.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      <button id="howPlay" class="howbtn" style="background:#0284c7;border:0;border-radius:12px;padding:10px 16px;font-weight:700;min-height:44px">▶ Ver recorrido completo</button>
+      <span id="howCount" style="align-self:center;font-size:13px;color:var(--mute)"></span>
+    </div>
+    <div class="bar" style="margin-bottom:14px"><i id="howBar" style="background:var(--sky);width:0%"></i></div>
+    <div id="howList" style="display:grid;gap:10px"></div>
+  </div>
+
+  <div class="pane" id="p-sim" hidden>
+    <p class="lead">Mueve el cálculo por su recorrido y observa qué pasa en cada punto.</p>
+    <div class="card">
+      <label for="rng" style="font-size:14px;font-weight:600">Posición del cálculo</label>
+      <input id="rng" type="range" min="0" max="1000" value="0">
+      <div class="ticks"><span>Cáliz</span><span>Pelvis</span><span>UPU</span><span>Uréter</span><span>Vejiga</span></div>
+      <div style="font-size:13px;color:var(--mute);margin-top:12px">Puntos donde suele quedarse atascado (toca para saltar):</div>
+      <div class="pts" id="pts"></div>
+    </div>
+    <div class="meters">
+      <div class="card meter"><h3>Hidronefrosis</h3><div class="v" id="hV">5 % (leve)</div><div class="bar"><i id="hB" style="background:var(--amber);width:5%"></i></div><p>Hinchazón del riñón porque la orina se acumula y no puede salir.</p></div>
+      <div class="card meter"><h3>Cólico renal</h3><div class="v" id="cV">Leve</div><div class="bar"><i id="cB" style="background:var(--red);width:5%"></i></div><p>Dolor fuerte que aparece cuando el cálculo bloquea el paso de la orina.</p></div>
+    </div>
+    <div class="card info"><h3 id="iT">Cáliz renal</h3><p id="iP"></p><p class="tip" id="iS"></p></div>
+  </div>
+
+  <div class="pane" id="p-tip" hidden>
+    <p class="lead">No todos los cálculos son iguales. Elige uno para cambiar su color en el modelo 3D.</p>
+    <div class="pts" id="types" style="margin-top:0"></div>
+    <div class="card info" style="margin-top:14px" id="typeCard"></div>
+  </div>
+
+  <div class="pane" id="p-ana" hidden>
+    <p class="lead">Toca una parte para ubicarla en el modelo y conocer su función.</p>
+    <div id="anaList" style="display:grid;gap:10px"></div>
+  </div>
+
+  <div class="pane" id="p-pre" hidden>
+    <p class="lead">La mayoría de cálculos se pueden prevenir con hábitos sencillos.</p>
+    <div id="preList" style="display:grid;gap:10px"></div>
+    <div class="card" style="margin-top:14px;border-color:#7f1d1d;background:#2a1215">
+      <h3 style="margin:0 0 6px;font-size:15px;color:var(--red)">¿Cuándo ir al médico?</h3>
+      <p style="margin:0;font-size:14px">Si hay dolor muy fuerte en la espalda baja o el costado que baja hacia la ingle, sangre en la orina, fiebre con escalofríos, o vómitos que no paran. Esta página es educativa y no reemplaza la consulta médica.</p>
+    </div>
+  </div>
+
+  <footer style="padding:12px 18px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)">Autor: <b style="color:var(--ink)">Enrique Segales Ramos</b> · <b style="color:var(--ink)">Estudio y Enseñanza Santa Rosa</b> · Material educativo para secundaria</footer>
+</aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+// ---------- data ----------
+const STOPS = [
+  {k:'caliz', n:'Cáliz renal', t:0.00, h:5,  c:5,  cl:'Leve', hl:'leve', tag:'SIN OBSTRUCCIÓN', tc:'#34d399',
+   p:'Aquí empieza todo: los minerales de la orina se juntan y forman pequeños cristales que crecen. Mientras el cálculo no se mueva, casi no da molestias o solo un dolor leve en la espalda baja.',
+   s:'Dato: muchos cálculos pequeños se descubren por casualidad en una ecografía.'},
+  {k:'pelvis', n:'Pelvis renal', t:0.25, h:25, c:35, cl:'Moderado', hl:'leve', tag:'OBSTRUCCIÓN PARCIAL', tc:'#fbbf24',
+   p:'El cálculo llega al "embudo" que recoge la orina del riñón. Si tapa la salida, la orina se acumula y el riñón empieza a hincharse.',
+   s:'Dato: si el cálculo es grande puede quedarse aquí y crecer en forma de "cuerno de venado" (coraliforme).'},
+  {k:'upu', n:'Unión pieloureteral (UPU)', t:0.45, h:70, c:85, cl:'Intenso', hl:'moderada a severa', tag:'OBSTRUCCIÓN', tc:'#f87171',
+   p:'Es el primer estrechamiento del camino: la pelvis se hace angosta para convertirse en uréter. Un cálculo atascado aquí bloquea casi toda la salida de orina.',
+   s:'Dato: es uno de los tres puntos donde más se atascan los cálculos.'},
+  {k:'ureter', n:'Uréter medio', t:0.70, h:50, c:80, cl:'Intenso', hl:'moderada', tag:'OBSTRUCCIÓN PARCIAL', tc:'#fb923c',
+   p:'El uréter es un tubo de unos 25 a 30 cm. Sus músculos se contraen con fuerza para empujar el cálculo hacia abajo, y eso produce el típico dolor que baja del costado hacia la ingle.',
+   s:'Dato: en este tramo el uréter cruza los vasos ilíacos, otro lugar donde el cálculo puede trabarse.'},
+  {k:'uvj', n:'Unión ureterovesical (la más frecuente)', t:0.92, h:60, c:95, cl:'Muy intenso', hl:'moderada', tag:'OBSTRUCCIÓN', tc:'#f87171',
+   p:'Es el punto más angosto de todo el recorrido, justo donde el uréter entra a la vejiga. Aquí se atascan la mayoría de los cálculos. Además del dolor, la persona siente ganas de orinar muy seguido.',
+   s:'Dato: los cálculos menores de 5 mm suelen salir solos con la orina.'},
+  {k:'vej', n:'Vejiga', t:1.00, h:0, c:0, cl:'Sin dolor', hl:'nula', tag:'EXPULSADO', tc:'#38bdf8',
+   p:'¡Lo logró! El cálculo llegó a la vejiga y saldrá con la orina. El riñón se deshincha y el dolor desaparece.',
+   s:'Consejo: el médico puede pedir guardar el cálculo para analizar de qué está hecho y así prevenir otro.'},
+];
+const TYPES = [
+  {n:'Oxalato de calcio', pct:'~80 %', col:'#a16207', f:'CaC₂O₄', s:'Puntiagudo y muy duro',
+   ap:'Marrón oscuro a negro, o amarillo pálido; con puntas que pueden lastimar las paredes del uréter.',
+   ca:'Tomar poca agua, comer mucha sal, y exceso de alimentos ricos en oxalato como espinaca, nueces o chocolate.',
+   si:'Dolor tipo cólico muy fuerte, sangre en la orina, náuseas y ardor al orinar.'},
+  {n:'Ácido úrico', pct:'~10 %', col:'#f97316', f:'C₅H₄N₄O₃', s:'Liso, no se ve en rayos X',
+   ap:'Liso y de color naranja o rojizo. No aparece en una radiografía simple; se ve con tomografía.',
+   ca:'Orina muy ácida, dieta con mucha carne roja y mariscos, obesidad y diabetes.',
+   si:'Dolor y, a veces, "arenilla" anaranjada en la orina.'},
+  {n:'Estruvita', pct:'~7 %', col:'#d6d3d1', f:'MgNH₄PO₄·6H₂O', s:'Grande, por infección',
+   ap:'Blanquecino; puede crecer tanto que llena la pelvis con forma de cuerno (coraliforme).',
+   ca:'Infecciones urinarias repetidas por bacterias que vuelven la orina alcalina.',
+   si:'Fiebre, orina turbia o con mal olor y dolor lumbar persistente.'},
+  {n:'Cistina', pct:'~1–2 %', col:'#facc15', f:'C₆H₁₂N₂O₄S₂', s:'Ceroso, de origen genético',
+   ap:'Amarillo claro con aspecto de cera.',
+   ca:'Una enfermedad hereditaria (cistinuria) que hace que el riñón no reabsorba bien la cistina.',
+   si:'Cálculos que aparecen desde niños o adolescentes y que vuelven a formarse.'},
+];
+const ANA = [
+  {k:'corteza', n:'Corteza renal', d:'Capa externa del riñón. Aquí están los glomérulos, pequeños filtros que limpian la sangre y empiezan a formar la orina.'},
+  {k:'medula', n:'Médula y pirámides renales', d:'Parte interna con forma de pirámides. Sus túbulos recuperan agua y sales y concentran la orina.'},
+  {k:'caliz', n:'Cálices renales', d:'Pequeñas "copas" que recogen la orina que gotea de las pirámides. Es el lugar donde más se forman los cálculos.'},
+  {k:'pelvis', n:'Pelvis renal', d:'Embudo central donde se junta la orina de todos los cálices. Si un cálculo tapa su salida, se hincha (hidronefrosis).'},
+  {k:'upu', n:'Unión pieloureteral', d:'Primer estrechamiento: la pelvis se hace angosta y continúa como uréter. Punto frecuente de atasco.'},
+  {k:'ureter', n:'Uréter', d:'Tubo muscular de 25 a 30 cm que lleva la orina del riñón a la vejiga con movimientos ondulantes (peristaltismo).'},
+  {k:'vejiga', n:'Vejiga y unión ureterovesical', d:'La vejiga guarda la orina hasta que vamos al baño. La entrada del uréter a la vejiga es el punto más angosto del recorrido.'},
+];
+const PRE = [
+  ['Toma suficiente agua','Entre 2 y 2.5 litros al día, más si haces deporte o hace calor. La orina debe verse clara.'],
+  ['Menos sal y comida procesada','El exceso de sal hace que el riñón elimine más calcio en la orina.'],
+  ['No exageres con gaseosas y comida chatarra','Las bebidas azucaradas y los embutidos favorecen la formación de cálculos.'],
+  ['Come frutas y verduras','Los cítricos como el limón y la naranja aportan citrato, que ayuda a que los cristales no se unan.'],
+  ['No elimines el calcio de la dieta','La leche y el queso en cantidad normal ayudan: el calcio se une al oxalato en el intestino y no llega al riñón.'],
+  ['Mantente activo','El sedentarismo y el sobrepeso aumentan el riesgo de cálculos.'],
+];
+
+// ---------- 3D scene ----------
+const el = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+el.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+const HOME = new THREE.Vector3(2.6, 0.4, 14.5);
+camera.position.copy(HOME);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.target.set(-0.3, -0.8, 0); controls.minDistance = 4; controls.maxDistance = 18;
+scene.add(new THREE.HemisphereLight(0xbfe3ff, 0x0b1a2c, 0.9));
+const key = new THREE.DirectionalLight(0xffffff, 0.9); key.position.set(4, 6, 6); scene.add(key);
+const rim = new THREE.DirectionalLight(0x38bdf8, 0.5); rim.position.set(-6, 2, -4); scene.add(rim);
+
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial({color:c, roughness:o.r ?? 0.55, metalness:0.05, transparent:o.op !== undefined, opacity:o.op ?? 1, side:o.side ?? THREE.FrontSide, depthWrite:o.op === undefined});
+const kidney = new THREE.Group(); kidney.position.set(0, 1.6, 0); scene.add(kidney);
+
+// cortex: half shell (cut-away) so the inside shows
+const cortexGeo = new THREE.SphereGeometry(1.25, 48, 32, Math.PI, Math.PI);
+const cortex = new THREE.Mesh(cortexGeo, mat(0xc0262d, {r:0.7, side:THREE.DoubleSide}));
+cortex.scale.set(1, 1.55, 0.62); kidney.add(cortex);
+const capsule = new THREE.Mesh(new THREE.SphereGeometry(1.27, 48, 32), mat(0xe0464c, {op:0.08}));
+capsule.scale.copy(cortex.scale); kidney.add(capsule);
+// pyramids (medulla)
+const pyr = [];
+for (let i = 0; i < 6; i++) {
+  const a = -1.05 + i * 0.42;
+  const m = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.62, 16), mat(0x7f1d1d, {r:0.8}));
+  m.position.set(-0.55 * Math.cos(a), 1.35 * Math.sin(a), 0.05);
+  m.lookAt(new THREE.Vector3(0.4, 0, 0)); m.rotateX(Math.PI / 2);
+  kidney.add(m); pyr.push(m);
+}
+// calyces
+const calyxMat = mat(0xf5e6a8, {r:0.4});
+const calyxPos = [];
+for (let i = 0; i < 5; i++) {
+  const a = -0.85 + i * 0.42;
+  const p = new THREE.Vector3(-0.05 * Math.cos(a), 0.95 * Math.sin(a), 0.08);
+  const c = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.6), calyxMat);
+  c.position.copy(p); c.lookAt(0.55, 0, 0.08); c.rotateX(-Math.PI / 2);
+  kidney.add(c); calyxPos.push(p);
+  // tube from calyx to pelvis
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(p, new THREE.Vector3(0.45, p.y * 0.35, 0.08)), 4, 0.07, 8), calyxMat);
+  kidney.add(tube);
+}
+// pelvis (funnel)
+const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.42, 28, 20), mat(0xf2d98b, {r:0.4, op:0.55}));
+pelvis.position.set(0.55, -0.15, 0.08); pelvis.scale.set(1, 1.15, 0.8); kidney.add(pelvis);
+
+// ureter path (world)
+const kp = v => v.clone().add(kidney.position);
+const P_CAL = kp(calyxPos[3].clone().add(new THREE.Vector3(0.05, 0, 0.32)));
+const P_PEL = kp(new THREE.Vector3(0.6, -0.15, 0.08));
+const P_UPU = kp(new THREE.Vector3(0.85, -0.65, 0.08));
+const P_MID = new THREE.Vector3(1.25, -1.6, 0.2);
+const P_UVJ = new THREE.Vector3(0.9, -3.05, 0.25);
+const P_VEJ = new THREE.Vector3(0.45, -3.55, 0.25);
+const ureterCurve = new THREE.CatmullRomCurve3([P_UPU, new THREE.Vector3(1.15, -1.0, 0.12), P_MID, new THREE.Vector3(1.15, -2.4, 0.25), P_UVJ]);
+const ureter = new THREE.Mesh(new THREE.TubeGeometry(ureterCurve, 80, 0.1, 12), mat(0xbfd3e3, {r:0.4, op:0.38}));
+scene.add(ureter);
+const neck = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(kp(new THREE.Vector3(0.7, -0.35, 0.08)), P_UPU), 4, 0.12, 12), mat(0xf2d98b, {r:0.4, op:0.5}));
+scene.add(neck);
+// bladder
+const bladder = new THREE.Mesh(new THREE.SphereGeometry(0.95, 40, 28), mat(0xec4899, {op:0.45}));
+bladder.position.set(0.2, -3.9, 0.2); bladder.scale.set(1.15, 0.85, 1); scene.add(bladder);
+const urine = new THREE.Mesh(new THREE.SphereGeometry(0.7, 32, 20, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55), mat(0xfde047, {op:0.85}));
+urine.position.copy(bladder.position); urine.scale.set(1.15, 0.85, 1); scene.add(urine);
+
+// stone path through all stops
+const stonePath = new THREE.CatmullRomCurve3([P_CAL, kp(new THREE.Vector3(0.3, 0.15, 0.1)), P_PEL, P_UPU, new THREE.Vector3(1.15, -1.0, 0.12), P_MID, new THREE.Vector3(1.15, -2.4, 0.25), P_UVJ, P_VEJ]);
+// find curve parameter closest to each stop point
+const anchor = pt => { let best = 0, bd = 1e9; for (let i = 0; i <= 400; i++) { const d = stonePath.getPointAt(i / 400).distanceTo(pt); if (d < bd) { bd = d; best = i / 400; } } return best; };
+const U = [anchor(P_CAL), anchor(P_PEL), anchor(P_UPU), anchor(P_MID), anchor(P_UVJ), 1];
+const stoneMat = new THREE.MeshStandardMaterial({color:TYPES[0].col, roughness:0.95, flatShading:true});
+const stone = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 0), stoneMat);
+scene.add(stone);
+const glow = new THREE.Mesh(new THREE.SphereGeometry(0.26, 20, 14), new THREE.MeshBasicMaterial({color:0x38bdf8, transparent:true, opacity:0.18, depthWrite:false}));
+scene.add(glow);
+
+// --- big vessels: aorta, vena cava, renal artery & vein ---
+const aorta = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 7.5, 16), mat(0xdc2626, {r:0.45}));
+aorta.position.set(2.9, 0, -0.5); scene.add(aorta);
+const cava = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 7.5, 16), mat(0x2563eb, {r:0.45}));
+cava.position.set(3.45, 0, -0.2); scene.add(cava);
+const artCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(2.9, 2.0, -0.5), new THREE.Vector3(2.0, 1.95, -0.35), kp(new THREE.Vector3(0.75, 0.25, -0.05))]);
+const veinCurve = new THREE.CatmullRomCurve3([kp(new THREE.Vector3(0.75, 0.0, 0.15)), new THREE.Vector3(2.1, 1.45, 0.05), new THREE.Vector3(3.45, 1.5, -0.2)]);
+scene.add(new THREE.Mesh(new THREE.TubeGeometry(artCurve, 40, 0.11, 10), mat(0xdc2626, {r:0.45, op:0.45})));
+scene.add(new THREE.Mesh(new THREE.TubeGeometry(veinCurve, 40, 0.12, 10), mat(0x2563eb, {r:0.45, op:0.45})));
+
+// --- particles ---
+const dotGeo = new THREE.SphereGeometry(0.07, 10, 8);
+const mkDots = (n, col) => Array.from({length:n}, (_, i) => { const m = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({color:col, transparent:true})); m.userData.u = i / n; scene.add(m); return m; });
+const BLOOD_IN = mkDots(16, 0xff2d2d), BLOOD_OUT = mkDots(16, 0x93c5fd), URINE = mkDots(40, 0xffe14d);
+URINE.forEach((m, i) => { m.userData.cal = i % calyxPos.length; m.userData.jit = new THREE.Vector3((Math.random() - .5) * .06, (Math.random() - .5) * .06, (Math.random() - .5) * .06); });
+// peristalsis ring
+const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.05, 8, 20), mat(0x93c5fd, {op:0.85}));
+scene.add(ring);
+// crystals for stone formation
+const CRY = Array.from({length:28}, () => { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.08), new THREE.MeshStandardMaterial({color:0xfff7d6, emissive:0xd4a72c, emissiveIntensity:0.7, flatShading:true})); m.userData.from = new THREE.Vector3((Math.random() - .5) * 1.2, (Math.random() - .5) * 1.2, (Math.random() - .5) * 0.6); m.userData.d = Math.random() * 0.6; scene.add(m); return m; });
+let bladderLevel = 0.35;
+
+// labels anchored in 3D
+const LABELS = [
+  ['corteza', 'Corteza renal', kp(new THREE.Vector3(-0.4, 1.75, 0.3))],
+  ['medula', 'Médula y pirámides', kp(new THREE.Vector3(-0.75, 0.75, 0.3))],
+  ['caliz', 'Cálices renales', kp(new THREE.Vector3(-0.55, -0.75, 0.45))],
+  ['pelvis', 'Pelvis renal', kp(new THREE.Vector3(0.75, -0.05, 0.3))],
+  ['upu', 'Unión pieloureteral', P_UPU.clone().add(new THREE.Vector3(0.55, 0, 0))],
+  ['ureter', 'Uréter', P_MID.clone().add(new THREE.Vector3(0.45, 0, 0))],
+  ['vejiga', 'Vejiga y unión ureterovesical', new THREE.Vector3(0.2, -3.9, 1.1)],
+];
+const labWrap = document.getElementById('labels');
+const labEls = LABELS.map(([k, n]) => { const b = document.createElement('button'); b.className = 'lab'; b.textContent = n; b.dataset.k = k; b.addEventListener('click', () => selectPart(k)); labWrap.appendChild(b); return b; });
+
+function homePos() { const a = el.clientWidth / Math.max(1, el.clientHeight); return HOME.clone().multiplyScalar(a < 0.9 ? 1.45 : 1); }
+let sized = false;
+function resize() { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (!sized) { camera.position.copy(homePos()); sized = true; } }
+const ro = new ResizeObserver(resize); ro.observe(el); resize();
+
+let pos = 0, target = 0, typeIdx = 0, focus = null;
+const tmp = new THREE.Vector3();
+let last = 0;
+const uPel = () => U[1], uUVJ = () => U[4];
+function frame(time) {
+  const dt = Math.min(0.05, (time - (last || time)) / 1000); last = time;
+  pos += (target - pos) * 0.12;
+  const u = posToU(pos);
+  const how = mode === 'how', st = howStep;
+  // ---------- stone ----------
+  let stoneVis = !how || st === 4, stoneScale = 1;
+  if (how && st === 4) { stoneScale = Math.min(1, howT / 6); stone.position.copy(P_CAL); }
+  else stone.position.copy(stonePath.getPointAt(u));
+  stone.visible = glow.visible = stoneVis && stoneScale > 0.05;
+  stone.scale.setScalar(Math.max(0.05, stoneScale)); glow.position.copy(stone.position);
+  stone.rotation.x += 0.01; stone.rotation.y += 0.013;
+  glow.scale.setScalar((1 + 0.12 * Math.sin(time / 300)) * Math.max(0.3, stoneScale));
+  // ---------- blood ----------
+  const showBlood = how && st <= 1;
+  [[BLOOD_IN, artCurve], [BLOOD_OUT, veinCurve]].forEach(([arr, cur]) => arr.forEach(m => {
+    m.visible = showBlood; if (!showBlood) return;
+    m.userData.u = (m.userData.u + dt * 0.35) % 1; m.position.copy(cur.getPointAt(m.userData.u));
+  }));
+  // ---------- urine ----------
+  const showUrine = !how || st >= 1;
+  const uStone = u, obs = how ? 0 : Math.min(1, metrics(pos).h / 65);
+  const stoneInPath = !how && pos < 0.99;
+  const limit = how && st === 1 ? uPel() : 1;   // step 2: urine only reaches the pelvis
+  URINE.forEach((m, i) => {
+    m.visible = showUrine && !(how && st === 4 && i % 2); if (!m.visible) return;
+    let uu = m.userData.u;
+    let speed = 0.16;
+    if (stoneInPath && uu < uStone) speed *= (1 - obs * 0.97);
+    if (stoneInPath && obs > 0.6 && uu < uStone && uu > uStone - 0.03 - (i % 6) * 0.006) speed = 0;  // piles up behind the stone
+    uu += dt * speed;
+    if (uu >= limit) { uu = 0; if (limit === 1) bladderLevel = Math.min(1, bladderLevel + 0.006); }
+    m.userData.u = uu;
+    if (uu < U[1]) { // from each calyx into the pelvis
+      const c = kp(calyxPos[m.userData.cal]); m.position.copy(c).lerp(P_PEL, uu / U[1]).add(m.userData.jit);
+    } else m.position.copy(stonePath.getPointAt(Math.min(uu, 0.999))).add(m.userData.jit);
+  });
+  // bladder level & voiding
+  if (bladderLevel >= 1) bladderLevel = 0.3;
+  urine.scale.set(1.15, 0.85 * (0.45 + 0.55 * bladderLevel), 1);
+  urine.position.y = bladder.position.y - 0.42 * (1 - bladderLevel);
+  bladder.scale.set(1.15 * (0.92 + 0.12 * bladderLevel), 0.85 * (0.92 + 0.12 * bladderLevel), 0.92 + 0.12 * bladderLevel);
+  // peristalsis ring along the ureter
+  ring.visible = showUrine && (!how || st >= 2);
+  if (ring.visible) { const rt = (time / 1800) % 1; const p = ureterCurve.getPointAt(rt), tg = ureterCurve.getTangentAt(rt); ring.position.copy(p); ring.lookAt(p.clone().add(tg)); }
+  // pyramids glow when urine forms
+  const pyrGlow = how && st === 1 ? 0.35 + 0.25 * Math.sin(time / 250) : 0;
+  pyr.forEach(m => { m.material.emissive = m.material.emissive || new THREE.Color(); m.material.emissive.setRGB(pyrGlow, pyrGlow * 0.6, 0); });
+  // crystals gather into the stone
+  CRY.forEach(m => {
+    m.visible = how && st === 4; if (!m.visible) return;
+    const k = Math.max(0, Math.min(1, (howT - m.userData.d * 4) / 3));
+    m.position.copy(P_CAL).add(m.userData.from.clone().multiplyScalar(1 - k));
+    m.rotation.x += 0.03; m.rotation.y += 0.02; m.scale.setScalar(1 - k * 0.6);
+  });
+  howTick(dt);
+  // hydronephrosis: pelvis & kidney swell
+  const h = how ? 0 : metrics(pos).h / 100;
+  pelvis.scale.set(1 + h * 0.9, 1.15 + h * 0.9, 0.8 + h * 0.6);
+  kidney.scale.setScalar(1 + h * 0.08);
+  if (focus) { controls.target.lerp(focus, 0.08); if (controls.target.distanceTo(focus) < 0.01) focus = null; }
+  controls.update();
+  renderer.render(scene, camera);
+  const w = el.clientWidth, hgt = el.clientHeight;
+  LABELS.forEach(([k, n, p], i) => {
+    tmp.copy(p).project(camera);
+    const e = labEls[i];
+    e.style.display = labelsOn && tmp.z < 1 ? 'block' : 'none';
+    e.style.left = ((tmp.x + 1) / 2 * w) + 'px'; e.style.top = ((1 - tmp.y) / 2 * hgt) + 'px';
+  });
+  requestAnimationFrame(frame);
+}
+
+// ---------- logic ----------
+const lerp = (a, b, t) => a + (b - a) * t;
+function seg(p) { let i = 0; while (i < STOPS.length - 2 && p > STOPS[i + 1].t) i++; const a = STOPS[i], b = STOPS[i + 1]; return [i, (p - a.t) / (b.t - a.t)]; }
+function posToU(p) { const [i, f] = seg(p); return lerp(U[i], U[i + 1], Math.max(0, Math.min(1, f))); }
+function metrics(p) { const [i, f] = seg(p); const ff = Math.max(0, Math.min(1, f)); return {h:lerp(STOPS[i].h, STOPS[i + 1].h, ff), c:lerp(STOPS[i].c, STOPS[i + 1].c, ff)}; }
+function nearest(p) { let b = 0; STOPS.forEach((s, i) => { if (Math.abs(s.t - p) < Math.abs(STOPS[b].t - p)) b = i; }); return b; }
+
+const rng = document.getElementById('rng');
+const ptsEl = document.getElementById('pts');
+STOPS.slice(0, 5).forEach((s, i) => {
+  const b = document.createElement('button');
+  b.innerHTML = `<span>${i + 1}. ${s.n}</span><span class="dot" style="background:${s.tc}"></span>`;
+  b.addEventListener('click', () => setPos(s.t));
+  ptsEl.appendChild(b);
+});
+function setPos(p) { target = p; rng.value = Math.round(p * 1000); update(); }
+function update() {
+  const p = rng.value / 1000; target = p;
+  const m = metrics(p), s = STOPS[nearest(p)];
+  const hl = m.h < 20 ? 'leve' : m.h < 60 ? 'moderada' : 'severa';
+  document.getElementById('hV').textContent = `${Math.round(m.h)} % (${m.h < 1 ? 'nula' : hl})`;
+  document.getElementById('hB').style.width = Math.max(2, m.h) + '%';
+  document.getElementById('cV').textContent = m.c < 1 ? 'Sin dolor' : m.c < 20 ? 'Leve' : m.c < 60 ? 'Moderado' : m.c < 90 ? 'Intenso' : 'Muy intenso';
+  document.getElementById('cB').style.width = Math.max(2, m.c) + '%';
+  document.getElementById('iT').textContent = s.n;
+  document.getElementById('iP').textContent = s.p;
+  document.getElementById('iS').textContent = s.s;
+  const tag = document.getElementById('stTag');
+  tag.textContent = s.tag; tag.style.background = s.tc + '22'; tag.style.color = s.tc; tag.style.border = '1px solid ' + s.tc;
+  document.getElementById('stTxt').textContent = s.p.split('. ')[0] + '.';
+  [...ptsEl.children].forEach((b, i) => b.classList.toggle('on', i === nearest(p)));
+}
+rng.addEventListener('input', update);
+
+// types
+const typesEl = document.getElementById('types');
+function showType(i) {
+  typeIdx = i; const t = TYPES[i];
+  stoneMat.color.set(t.col);
+  [...typesEl.children].forEach((b, j) => b.classList.toggle('on', j === i));
+  document.getElementById('typeCard').innerHTML = `
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap"><h3 style="color:var(--ink);font-size:17px">${t.n}</h3><span style="color:var(--sky);font-size:14px">${t.f}</span></div>
+    <p style="margin-top:10px"><b style="color:var(--mute);font-size:13px;display:block">Cómo es</b>${t.ap}</p>
+    <p style="margin-top:10px"><b style="color:var(--mute);font-size:13px;display:block">Causas y factores de riesgo</b>${t.ca}</p>
+    <p style="margin-top:10px"><b style="color:var(--mute);font-size:13px;display:block">Síntomas</b>${t.si}</p>`;
+}
+TYPES.forEach((t, i) => {
+  const b = document.createElement('button');
+  b.style.cssText = 'flex-direction:column;align-items:flex-start;gap:4px';
+  b.innerHTML = `<span style="display:flex;justify-content:space-between;width:100%;align-items:center"><span class="dot" style="background:${t.col};width:14px;height:14px"></span><span style="font-size:12px;background:#1d3350;padding:2px 8px;border-radius:6px">${t.pct}</span></span><span>${t.n}</span><span style="font-size:12px;color:var(--mute);font-weight:500">${t.s}</span>`;
+  b.addEventListener('click', () => showType(i));
+  typesEl.appendChild(b);
+});
+typesEl.lastElementChild.style.gridColumn = 'auto';
+
+// anatomy
+const anaEl = document.getElementById('anaList');
+ANA.forEach(a => {
+  const b = document.createElement('button');
+  b.className = 'card'; b.dataset.k = a.k;
+  b.style.cssText = 'text-align:left;display:block;width:100%';
+  b.innerHTML = `<span style="display:flex;justify-content:space-between;gap:8px"><b style="color:var(--sky)">${a.n}</b><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#93aac2" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></span><span style="display:block;font-size:14px;margin-top:6px">${a.d}</span>`;
+  b.addEventListener('click', () => selectPart(a.k));
+  anaEl.appendChild(b);
+});
+function selectPart(k) {
+  const L = LABELS.find(l => l[0] === k); if (!L) return;
+  focus = L[2].clone();
+  labEls.forEach(e => e.classList.toggle('on', e.dataset.k === k));
+  [...anaEl.children].forEach(c => c.style.borderColor = c.dataset.k === k ? 'var(--sky)' : '');
+}
+
+// prevention
+document.getElementById('preList').innerHTML = PRE.map((p, i) => `<div class="card" style="display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;align-items:start"><span style="width:36px;height:36px;border-radius:50%;background:#064e3b;color:#34d399;display:grid;place-items:center;font-weight:800">${i + 1}</span><span><b>${p[0]}</b><span style="display:block;font-size:14px;color:var(--mute);margin-top:4px">${p[1]}</span></span></div>`).join('');
+
+// ---------- cómo funciona ----------
+const HOW = [
+  {n:'La sangre llega al riñón', f:'pelvis', d:'La arteria renal (roja) trae sangre con desechos desde la aorta. Dentro del riñón, alrededor de un millón de nefronas funcionan como pequeños filtros. La sangre limpia sale por la vena renal (azul).', x:'Cada día los riñones filtran unos 180 litros de plasma, pero solo 1 a 2 litros se convierten en orina.'},
+  {n:'Se forma la orina', f:'caliz', d:'En la corteza y las pirámides, las nefronas recuperan el agua y lo que el cuerpo necesita, y dejan pasar los desechos: urea, sales y minerales. Esa es la orina, que gotea hacia los cálices y se junta en la pelvis renal.', x:'Las pirámides brillan en el modelo porque ahí se concentra la orina.'},
+  {n:'El uréter la transporta', f:'ureter', d:'El uréter no es un tubo pasivo: sus músculos se contraen en ondas (peristaltismo) que empujan la orina hacia la vejiga. Mira el anillo que baja por el uréter.', x:'Gracias al peristaltismo, la orina avanza aunque estemos acostados.'},
+  {n:'La vejiga la almacena', f:'vejiga', d:'La vejiga se estira como un globo mientras se llena. Cuando llega a su límite, el cerebro recibe la señal y sentimos ganas de orinar; luego se vacía y vuelve a empezar.', x:'La vejiga de un adulto guarda normalmente entre 300 y 500 ml de orina.'},
+  {n:'Así se forma un cálculo', f:'caliz', d:'Si tomamos poca agua, la orina se concentra: hay muchos minerales (calcio, oxalato, ácido úrico) en poco líquido. Se forman cristales que se juntan en un cáliz y crecen hasta convertirse en una piedra: el cálculo renal.', x:'Si el cálculo se desprende, viaja por el uréter. Míralo en la pestaña Simulador.'},
+];
+let mode = 'how', howStep = 0, howT = 0, howAuto = false;
+const howList = document.getElementById('howList');
+HOW.forEach((h, i) => {
+  const b = document.createElement('button'); b.className = 'card'; b.style.cssText = 'text-align:left;display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;width:100%';
+  b.innerHTML = `<span class="hn" style="width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:#1d3350">${i + 1}</span><span><b style="display:block">${h.n}</b><span class="hd" style="display:none;font-size:14px;margin-top:6px">${h.d}<span style="display:block;color:var(--mute);font-size:13px;margin-top:6px">${h.x}</span></span></span>`;
+  b.addEventListener('click', () => { howAuto = false; setHowBtn(); goHow(i); });
+  howList.appendChild(b);
+});
+function goHow(i) {
+  howStep = i; howT = 0; if (i === 3) bladderLevel = 0.3;
+  [...howList.children].forEach((c, j) => { c.style.borderColor = j === i ? 'var(--sky)' : ''; c.querySelector('.hd').style.display = j === i ? 'block' : 'none'; c.querySelector('.hn').style.background = j === i ? '#0284c7' : j < i ? '#065f46' : '#1d3350'; });
+  document.getElementById('howCount').textContent = `Paso ${i + 1} de ${HOW.length}`;
+  selectPart(HOW[i].f);
+  const tag = document.getElementById('stTag');
+  tag.textContent = 'PASO ' + (i + 1); tag.style.background = '#38bdf822'; tag.style.color = '#38bdf8'; tag.style.border = '1px solid #38bdf8';
+  document.getElementById('stTxt').textContent = HOW[i].n + '.';
+}
+function setHowBtn() { document.getElementById('howPlay').textContent = howAuto ? '❚❚ Pausar recorrido' : '▶ Ver recorrido completo'; }
+document.getElementById('howPlay').addEventListener('click', () => { howAuto = !howAuto; if (howAuto && howStep === HOW.length - 1 && howT > 8) goHow(0); setHowBtn(); });
+function howTick(dt) {
+  if (mode !== 'how') return;
+  howT += dt;
+  document.getElementById('howBar').style.width = ((howStep + Math.min(1, howT / 9)) / HOW.length * 100) + '%';
+  if (howAuto && howT > 9) { if (howStep < HOW.length - 1) goHow(howStep + 1); else { howAuto = false; setHowBtn(); } }
+}
+
+// tabs
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
+  document.querySelectorAll('.pane').forEach(p => p.hidden = p.id !== 'p-' + b.dataset.t);
+  const was = mode; mode = b.dataset.t === 'how' ? 'how' : 'sim';
+  if (mode === 'how' && was !== 'how') goHow(howStep);
+  if (mode === 'sim' && was === 'how') { stone.scale.setScalar(1); update(); }
+}));
+
+// tools
+let labelsOn = true;
+document.getElementById('btnLab').addEventListener('click', e => { labelsOn = !labelsOn; e.currentTarget.setAttribute('aria-pressed', labelsOn); });
+document.getElementById('btnCen').addEventListener('click', () => { focus = new THREE.Vector3(-0.3, -0.8, 0); camera.position.copy(homePos()); labEls.forEach(e => e.classList.remove('on')); });
+
+showType(0); update(); goHow(0); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
